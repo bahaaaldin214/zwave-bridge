@@ -21,6 +21,9 @@ updates:
     directory: /docs
     schedule:
       interval: weekly
+    ignore:
+      # @pulzr/docs-theme pins it as an exact peer dependency.
+      - dependency-name: "@scalar/api-reference"
     groups:
       docs:
         patterns: ["*"]
