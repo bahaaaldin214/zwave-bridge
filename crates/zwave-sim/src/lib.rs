@@ -938,6 +938,49 @@ impl SimHandle {
             .unwrap_or(false)
     }
 
+    /// Lock: someone turns the thumbturn to locked or unlocked.
+    pub async fn turn(&self, name: &str, locked: bool) -> bool {
+        self.act(name, move |n| n.turn(locked)).await
+    }
+
+    /// Lock: someone types a code on the keypad. Returns the slot whose
+    /// code it was, if it opened the door.
+    pub async fn keypad(&self, name: &str, code: &str) -> Option<u16> {
+        let (tx, rx) = oneshot::channel();
+        let code = code.as_bytes().to_vec();
+        self.act(name, move |n| {
+            let (slot, frames) = n.keypad(&code);
+            let _ = tx.send(slot);
+            frames
+        })
+        .await;
+        rx.await.ok().flatten()
+    }
+
+    /// Lock: blocks or frees the bolt. A blocked bolt jams on the next
+    /// attempt to move it.
+    pub async fn jam(&self, name: &str, jammed: bool) -> bool {
+        self.act(name, move |n| {
+            n.jammed = jammed;
+            vec![]
+        })
+        .await
+    }
+
+    /// The node's battery reaches `level` percent (`0xFF` for "low").
+    pub async fn set_battery(&self, name: &str, level: u8) -> bool {
+        self.act(name, move |n| n.set_battery(level)).await
+    }
+
+    /// Puts the batteries back: the node answers again.
+    pub async fn restore_power(&self, name: &str) -> bool {
+        self.act(name, |n| {
+            n.powered = true;
+            vec![]
+        })
+        .await
+    }
+
     /// The simulated NVM image.
     pub async fn nvm(&self) -> Vec<u8> {
         self.ask(Cmd::Nvm).await.unwrap_or_default()
