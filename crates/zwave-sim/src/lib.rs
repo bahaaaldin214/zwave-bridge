@@ -73,6 +73,8 @@ enum Mode {
 }
 
 type Inspector = Box<dyn FnOnce(Option<&SimNode>) + Send>;
+/// Something done to a node by hand, and the frames it sends because of it.
+type Action = Box<dyn FnOnce(&mut SimNode) -> Vec<Vec<u8>> + Send>;
 
 enum Cmd {
     Press(String, oneshot::Sender<Option<u16>>),
@@ -83,6 +85,7 @@ enum Cmd {
     Inspect(String, Inspector),
     Nvm(oneshot::Sender<Vec<u8>>),
     PowerOff(String, oneshot::Sender<bool>),
+    Act(String, Action, oneshot::Sender<bool>),
     Attach(Box<dyn PortBox>),
 }
 
@@ -322,6 +325,25 @@ impl Simulator {
                 let found = self.by_name(&name).map(|n| n.powered = false).is_some();
                 let _ = reply.send(found);
                 vec![]
+            }
+            Cmd::Act(name, act, reply) => {
+                let Some(n) = self.by_name(&name) else {
+                    let _ = reply.send(false);
+                    return vec![];
+                };
+                let Some(id) = n.id else {
+                    let _ = reply.send(false);
+                    return vec![];
+                };
+                let frames = act(n);
+                // A node without power does things to itself but sends nothing.
+                let powered = n.powered;
+                let _ = reply.send(true);
+                if powered {
+                    self.app_frames(id, frames)
+                } else {
+                    vec![]
+                }
             }
             Cmd::Nvm(reply) => {
                 let _ = reply.send(self.nvm.clone());
@@ -863,6 +885,19 @@ impl SimHandle {
     /// Cuts a node's power: it stops answering, so the controller sees it fail.
     pub async fn power_off(&self, name: &str) -> bool {
         self.ask(|tx| Cmd::PowerOff(name.into(), tx))
+            .await
+            .unwrap_or(false)
+    }
+
+    /// Does something to an included node by hand; what the node sends
+    /// because of it goes to the controller. False for an unknown node or
+    /// one that is not included.
+    pub async fn act(
+        &self,
+        name: &str,
+        f: impl FnOnce(&mut SimNode) -> Vec<Vec<u8>> + Send + 'static,
+    ) -> bool {
+        self.ask(|tx| Cmd::Act(name.into(), Box::new(f), tx))
             .await
             .unwrap_or(false)
     }

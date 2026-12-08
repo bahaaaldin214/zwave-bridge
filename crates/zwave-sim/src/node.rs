@@ -244,6 +244,10 @@ pub struct SimNode {
     pub params: BTreeMap<u8, (u8, i32)>,
     /// Every command received, decrypted, for tests to inspect.
     pub received: Vec<Vec<u8>>,
+    /// A command the node sends, encrypted, just before it reads the next
+    /// frame from the controller: the two frames cross on the air, as when
+    /// a node reports at the moment it is being commanded.
+    pub cross_next: Option<Vec<u8>>,
     keypair: KeyPair,
     s2: S2Manager,
     s0: S0Manager,
@@ -279,6 +283,7 @@ impl SimNode {
             fw_rx: None,
             params: BTreeMap::new(),
             received: vec![],
+            cross_next: None,
             keypair,
             s2: S2Manager::new(0, 0),
             s0: S0Manager::new(0, &TEMP_KEY),
@@ -339,8 +344,13 @@ impl SimNode {
                     vec![f]
                 }
                 Err(_) => {
+                    // One nonce request serves everything waiting for it.
                     self.pending_s2.push((plaintext, key));
-                    vec![self.s2.nonce_get(CTRL).expect("rng")]
+                    if self.pending_s2.len() == 1 {
+                        vec![self.s2.nonce_get(CTRL).expect("rng")]
+                    } else {
+                        vec![]
+                    }
                 }
             },
             Sec::S0 => {
@@ -371,6 +381,12 @@ impl SimNode {
 
     /// Handles a frame from the controller; returns frames to send back.
     pub fn receive(&mut self, frame: &[u8]) -> Vec<Vec<u8>> {
+        if let Some(c) = self.cross_next.take() {
+            let sec = self.highest();
+            let mut out = self.send(c, sec);
+            out.extend(self.receive(frame));
+            return out;
+        }
         match (frame.first(), frame.get(1)) {
             (Some(0x9f), Some(0x01)) => vec![self.s2.nonce_report(CTRL, false).expect("rng")],
             (Some(0x9f), Some(0x02)) => {
@@ -378,8 +394,10 @@ impl SimNode {
                     return vec![];
                 }
                 let mut pending = std::mem::take(&mut self.pending_s2);
-                if pending.is_empty() {
-                    // Our last frame did not decrypt: send it again on the new SPAN.
+                // Nothing waiting: our last frame did not decrypt. Send it
+                // again on the new SPAN, once.
+                let again = pending.is_empty();
+                if again {
                     pending.extend(self.last_s2.take());
                 }
                 let mut out = vec![];
@@ -392,7 +410,12 @@ impl SimNode {
                             ..Default::default()
                         },
                     ) {
-                        Ok(f) => out.push(f),
+                        Ok(f) => {
+                            if !again {
+                                self.last_s2 = Some((p, key));
+                            }
+                            out.push(f);
+                        }
                         Err(_) => self.pending_s2.push((p, key)),
                     }
                 }
