@@ -17,9 +17,9 @@ runtime: CI holds it under 4 MB, and the stack under 16 MB of memory with
 Raspberry Pi or a server. The same stack is a set of library crates for
 anyone building Z-Wave software in Rust.
 
-It exists because the established Z-Wave stack, Z-Wave JS, needs a Node.js
-runtime, and there was no complete, embeddable Z-Wave controller stack in
-Rust.
+It exists to run Z-Wave on low-power devices without Node.js. The
+established stack, Z-Wave JS, needs a Node.js runtime, which is too much for
+the routers and small gateways this is meant for.
 
 **[Documentation](https://oss.pulzr.net/zwave-bridge/)** |
 **[Quick start](#quick-start)** |
