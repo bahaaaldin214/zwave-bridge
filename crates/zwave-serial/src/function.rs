@@ -60,6 +60,7 @@ functions! {
     REMOVE_NODE_FROM_NETWORK = 0x4b, "Exclusion.";
     ASSIGN_SUC_RETURN_ROUTE = 0x51, "Assigns a return route to the SUC.";
     SET_SUC_NODE_ID = 0x54, "Makes a node the SUC/SIS.";
+    DELETE_SUC_RETURN_ROUTE = 0x55, "Deletes a node's return routes to the SUC.";
     GET_SUC_NODE_ID = 0x56, "The SUC's node id.";
     REQUEST_NODE_INFO = 0x60, "Asks a node for its node information frame.";
     REMOVE_FAILED_NODE = 0x61, "Removes a node that no longer responds.";

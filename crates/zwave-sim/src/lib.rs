@@ -448,7 +448,7 @@ impl Simulator {
                     F::GET_LONG_RANGE_NODES,
                     F::SOFT_RESET,
                     F::ASSIGN_SUC_RETURN_ROUTE,
-                    DELETE_SUC_RETURN_ROUTE,
+                    F::DELETE_SUC_RETURN_ROUTE,
                 ]);
                 let c = SerialApiCapabilities {
                     firmware_major: 7,
@@ -505,7 +505,7 @@ impl Simulator {
             )],
             // Return routes to the SUC: there is no mesh to route in, so
             // both succeed at once.
-            f @ (F::ASSIGN_SUC_RETURN_ROUTE | DELETE_SUC_RETURN_ROUTE) => {
+            f @ (F::ASSIGN_SUC_RETURN_ROUTE | F::DELETE_SUC_RETURN_ROUTE) => {
                 let cb = p.get(self.nid).copied().unwrap_or(0);
                 vec![
                     Self::response(f, vec![0x01]),
@@ -847,9 +847,6 @@ impl Simulator {
         out
     }
 }
-
-/// Deletes a node's return routes to the SUC.
-const DELETE_SUC_RETURN_ROUTE: F = F(0x55);
 
 impl SimHandle {
     async fn ask<T>(&self, make: impl FnOnce(oneshot::Sender<T>) -> Cmd) -> Option<T> {
