@@ -998,7 +998,7 @@ impl Controller {
             if crossed {
                 tokio::time::sleep(Duration::from_millis(150)).await;
             }
-            if let Err(e) = c.send_s2(node, bytes, key, false).await {
+            if let Err(e) = c.resend_s2(node, bytes, key).await {
                 debug!(node, "re-send: {e}");
             }
         });
@@ -1491,22 +1491,13 @@ impl Controller {
         }
     }
 
-    /// Sends one S2 frame under the node's lock. `remember` keeps it for one
-    /// re-send, should the node not be able to decrypt it.
-    async fn send_s2(
-        &self,
-        node: NodeId,
-        bytes: Vec<u8>,
-        key: KeyId,
-        remember: bool,
-    ) -> Result<(), Error> {
+    /// Re-sends one S2 frame under the node's lock, without keeping it for
+    /// another re-send as `send_bytes` does: a frame the node still cannot
+    /// read is not sent a third time.
+    async fn resend_s2(&self, node: NodeId, bytes: Vec<u8>, key: KeyId) -> Result<(), Error> {
         let lock = self.node_lock(node);
         let _g = lock.lock().await;
         let frame = self.s2_encrypt(node, &bytes, key).await?;
-        if remember {
-            let mut rt = self.inner.runtime.lock().expect("lock");
-            rt.entry(node).or_default().last_s2 = Some((bytes, key, Instant::now()));
-        }
         self.transmit(node, frame).await
     }
 
