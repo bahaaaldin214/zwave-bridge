@@ -15,4 +15,7 @@ fuzz_target!(|data: &[u8]| {
     let _ = crc16::decapsulate(data);
     let _ = zwave_cc::decode_cc_list(data);
     let _ = zwave_cc::decode_bitmask(data, 1);
+    if let Some((&count, rest)) = data.split_first() {
+        let _ = zwave_cc::user_codes::decode_entries(count, rest);
+    }
 });

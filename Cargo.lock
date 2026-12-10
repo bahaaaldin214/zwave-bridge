@@ -1284,7 +1284,9 @@ name = "zwave-cc"
 version = "0.2.2"
 dependencies = [
  "crc",
+ "hex",
  "serde",
+ "serde_json",
  "thiserror",
  "toml",
 ]
