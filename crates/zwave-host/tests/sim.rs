@@ -200,6 +200,61 @@ async fn s2_inclusion_with_pin_interview_and_reports() {
         .any(|n| n.id == node && n.last_rssi.is_some()));
 }
 
+/// The node reports at the moment the host sends it a command: each frame
+/// is encrypted before the other arrives, neither side can read the other's,
+/// and both answer with a Nonce Report. The two sides must agree on one of
+/// the two nonces rather than each take the other's, or neither frame ever
+/// gets through and the request times out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn s2_frames_that_cross_resynchronize() {
+    let dir = tempfile::tempdir().unwrap();
+    let (c, mut ev, h) = start(NetworkKeys::generate().unwrap(), dir.path()).await;
+    let pin = NodeSpec::s2_sensor("x", vec![]).dsk().pin();
+    let r = include(
+        &c,
+        &mut ev,
+        &h,
+        "s2",
+        InclusionOptions {
+            grant: GrantPolicy::Requested,
+            pin: Some(pin),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(!r.security.is_empty());
+    let node = r.node;
+    interviewed(&mut ev, node).await;
+
+    // Air temperature 21.0 °C, sent by the node as the host's Version Get
+    // reaches it.
+    let report = vec![0x31, 0x05, 0x01, 0x22, 0x00, 0xd2];
+    assert!(
+        h.act("s2", move |n| {
+            n.cross_next = Some(report);
+            vec![]
+        })
+        .await
+    );
+    let get = zwave_cc::Command::parse(&[0x86, 0x11]).unwrap();
+    let reply = c
+        .request(node, 0, get, |r| r.cc() == 0x86)
+        .await
+        .expect("the host's request gets through");
+    assert_eq!(reply.cc(), 0x86);
+    expect(&mut ev, "the node's report", |e| match e {
+        Event::Value(u)
+            if u.id.node == node
+                && u.id.property == "air_temperature"
+                && u.value == ValueKind::Number(21.0) =>
+        {
+            Some(())
+        }
+        _ => None,
+    })
+    .await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn sleeping_s0_node_and_wake_up_queue() {
     let dir = tempfile::tempdir().unwrap();

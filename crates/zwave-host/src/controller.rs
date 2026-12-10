@@ -949,6 +949,61 @@ impl Controller {
         }
     }
 
+    /// A Nonce Report from a node: the answer to our Nonce Get, or the node
+    /// saying it could not decrypt our last frame.
+    fn on_s2_nonce_report(&self, node: NodeId, frame: &[u8]) {
+        let asked = self
+            .inner
+            .waiters
+            .lock()
+            .expect("waiters lock")
+            .iter()
+            .any(|w| w.node == node && w.tx.live() && (w.matcher)(&Inbound::S2Nonce));
+        let sos = frame.get(3).is_some_and(|f| f & 0x01 != 0);
+        // Both sides could not read each other: our frame and the node's
+        // crossed, the node was already told to resynchronize with our
+        // nonce, and now it asks us to use its own. If both gave way, each
+        // would build a SPAN the other does not hold, forever. The
+        // controller keeps its nonce: the node's retry arrives on it, and
+        // our lost frame follows on the SPAN that retry makes (or after a
+        // Nonce Get of our own, which the node's answer to is then taken).
+        let crossed = sos && !asked && self.s2(node).lock().expect("lock").awaits_span(node);
+        if !crossed {
+            let r = self
+                .s2(node)
+                .lock()
+                .expect("lock")
+                .handle_nonce_report(node, frame);
+            if let Err(e) = r {
+                debug!(node, "nonce report: {e}");
+                return;
+            }
+            if self.deliver(node, Inbound::S2Nonce) || !sos {
+                return;
+            }
+        }
+        // The node could not decrypt our last frame: send it once more, and
+        // only once, so two sides that keep missing each other stop.
+        let last = {
+            let mut rt = self.inner.runtime.lock().expect("lock");
+            rt.get_mut(&node).and_then(|r| r.last_s2.take())
+        };
+        let Some((bytes, key, at)) = last else { return };
+        if at.elapsed() >= Duration::from_secs(3) {
+            return;
+        }
+        debug!(node, crossed, "re-sending after an S2 resync");
+        let c = self.clone();
+        tokio::spawn(async move {
+            if crossed {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+            if let Err(e) = c.resend_s2(node, bytes, key).await {
+                debug!(node, "re-send: {e}");
+            }
+        });
+    }
+
     /// Unwraps a received frame and acts on it.
     async fn on_application_command(&self, ac: ApplicationCommand) {
         let node = ac.source;
@@ -1024,30 +1079,7 @@ impl Controller {
                     return;
                 }
                 (0x9f, Some(0x02)) => {
-                    let r = self
-                        .s2(node)
-                        .lock()
-                        .expect("lock")
-                        .handle_nonce_report(node, &frame);
-                    match r {
-                        Ok(report) => {
-                            let ours = self.deliver(node, Inbound::S2Nonce);
-                            if !ours && report.sos {
-                                // The node could not decrypt our last frame: send it once more on the new SPAN.
-                                let last = {
-                                    let mut rt = self.inner.runtime.lock().expect("lock");
-                                    rt.get_mut(&node).and_then(|r| r.last_s2.take())
-                                };
-                                if let Some((bytes, key, at)) = last {
-                                    if at.elapsed() < Duration::from_secs(3) {
-                                        debug!(node, "re-sending after an S2 resync");
-                                        self.send_detached(node, bytes, TxSecurity::S2(key));
-                                    }
-                                }
-                            }
-                        }
-                        Err(e) => debug!(node, "nonce report: {e}"),
-                    }
+                    self.on_s2_nonce_report(node, &frame);
                     return;
                 }
                 (0x9f, Some(0x03)) => {
@@ -1459,8 +1491,24 @@ impl Controller {
         }
     }
 
+    /// Re-sends one S2 frame under the node's lock, without keeping it for
+    /// another re-send as `send_bytes` does: a frame the node still cannot
+    /// read is not sent a third time.
+    async fn resend_s2(&self, node: NodeId, bytes: Vec<u8>, key: KeyId) -> Result<(), Error> {
+        let lock = self.node_lock(node);
+        let _g = lock.lock().await;
+        let frame = self.s2_encrypt(node, &bytes, key).await?;
+        self.transmit(node, frame).await
+    }
+
     async fn s2_encrypt(&self, node: NodeId, bytes: &[u8], key: KeyId) -> Result<Vec<u8>, Error> {
-        for attempt in 0..3 {
+        // A nonce just received is lost again when a frame from the node
+        // crosses ours and cannot be read (a lock reports while it is being
+        // commanded): the node is answered with our own nonce, which
+        // replaces the one we held. So ask again, a little later each time,
+        // until the node's burst is over.
+        const ATTEMPTS: u32 = 6;
+        for attempt in 0..ATTEMPTS {
             let r = self.s2(node).lock().expect("lock").encrypt(
                 node,
                 bytes,
@@ -1471,7 +1519,11 @@ impl Controller {
             );
             match r {
                 Ok(f) => return Ok(f),
-                Err(zwave_security::Error::NoSpan) if attempt < 2 => {
+                Err(zwave_security::Error::NoSpan) if attempt + 1 < ATTEMPTS => {
+                    if attempt > 0 {
+                        debug!(node, attempt, "the S2 nonce was lost to a crossing frame");
+                        tokio::time::sleep(Duration::from_millis(40 * u64::from(attempt))).await;
+                    }
                     let (_g, rx) = self.wait_for(node, true, |i| matches!(i, Inbound::S2Nonce));
                     let get = self
                         .s2(node)
