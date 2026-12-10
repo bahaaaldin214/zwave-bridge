@@ -446,6 +446,9 @@ impl Simulator {
                     F::GET_ROUTING_INFO,
                     F::EXTENDED_NVM_OPERATIONS,
                     F::GET_LONG_RANGE_NODES,
+                    F::SOFT_RESET,
+                    F::ASSIGN_SUC_RETURN_ROUTE,
+                    F::DELETE_SUC_RETURN_ROUTE,
                 ]);
                 let c = SerialApiCapabilities {
                     firmware_major: 7,
@@ -492,7 +495,40 @@ impl Simulator {
             F::GET_CONTROLLER_CAPABILITIES => {
                 vec![Self::response(F::GET_CONTROLLER_CAPABILITIES, vec![0x1c])]
             }
+            // The firmware restarts and says so; the network is untouched.
+            F::SOFT_RESET => vec![DataFrame::request(
+                F::SERIAL_API_STARTED,
+                vec![
+                    0x07, 0x00, 0x01, 0x01, 0x00, 0x08, 0x5e, 0x98, 0x9f, 0x55, 0x6c, 0x56, 0x8f,
+                    0x74, 0x00,
+                ],
+            )],
+            // Return routes to the SUC: there is no mesh to route in, so
+            // both succeed at once.
+            f @ (F::ASSIGN_SUC_RETURN_ROUTE | F::DELETE_SUC_RETURN_ROUTE) => {
+                let cb = p.get(self.nid).copied().unwrap_or(0);
+                vec![
+                    Self::response(f, vec![0x01]),
+                    DataFrame::request(f, vec![cb, 0x00]),
+                ]
+            }
             F::SERIAL_API_SETUP => match p.first() {
+                // Which of these sub-commands exist: the flags byte, then a
+                // bitmask where bit n-1 is sub-command n.
+                Some(&0x01) => {
+                    let mut subs = vec![0x01u8, 0x02, 0x20, 0x40];
+                    if self.cfg.long_range {
+                        subs.push(0x80);
+                    }
+                    let mut mask = [0u8; 16];
+                    for s in &subs {
+                        let i = usize::from(s - 1);
+                        mask[i / 8] |= 1 << (i % 8);
+                    }
+                    let mut v = vec![0x01, subs.iter().fold(0, |a, s| a | s)];
+                    v.extend(mask);
+                    vec![Self::response(F::SERIAL_API_SETUP, v)]
+                }
                 Some(&0x02) => vec![Self::response(F::SERIAL_API_SETUP, vec![0x02, 0x01])],
                 Some(&0x20) => vec![Self::response(F::SERIAL_API_SETUP, vec![0x20, self.region])],
                 Some(&0x40) => {

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use zwave_cc::{
     association, basic, battery, binary_switch, configuration, firmware_update_md,
     manufacturer_specific, meter, multilevel_sensor, notification, security, security_2,
-    supervision, version, wake_up, zwave_plus_info, Command, Value,
+    supervision, transport_service, version, wake_up, zwave_plus_info, Command, Value,
 };
 use zwave_security::dsk::Dsk;
 use zwave_security::kex::{bootstrap_keys, KeyPair, ECDH_CURVE25519, KEX_SCHEME_1};
@@ -248,6 +248,8 @@ pub struct SimNode {
     /// frame from the controller: the two frames cross on the air, as when
     /// a node reports at the moment it is being commanded.
     pub cross_next: Option<Vec<u8>>,
+    reassembler: transport_service::Reassembler,
+    transport_session: u8,
     keypair: KeyPair,
     s2: S2Manager,
     s0: S0Manager,
@@ -259,6 +261,10 @@ pub struct SimNode {
 }
 
 const CTRL: u16 = 1;
+
+/// The largest frame a node sends in one piece; longer ones go out as
+/// Transport Service segments, as on the radio.
+const MAX_FRAME: usize = 46;
 
 impl SimNode {
     /// A node out of any network.
@@ -284,6 +290,8 @@ impl SimNode {
             params: BTreeMap::new(),
             received: vec![],
             cross_next: None,
+            reassembler: transport_service::Reassembler::default(),
+            transport_session: 0,
             keypair,
             s2: S2Manager::new(0, 0),
             s0: S0Manager::new(0, &TEMP_KEY),
@@ -328,9 +336,22 @@ impl SimNode {
         }
     }
 
+    /// Splits a frame too long for one transmission into Transport Service segments.
+    fn fit(&mut self, frame: Vec<u8>) -> Vec<Vec<u8>> {
+        if frame.len() <= MAX_FRAME {
+            return vec![frame];
+        }
+        self.transport_session = (self.transport_session + 1) & 0x0f;
+        transport_service::segment(
+            &frame,
+            self.transport_session,
+            transport_service::DEFAULT_SEGMENT,
+        )
+    }
+
     fn send(&mut self, plaintext: Vec<u8>, sec: Sec) -> Vec<Vec<u8>> {
         match sec {
-            Sec::Plain => vec![plaintext],
+            Sec::Plain => self.fit(plaintext),
             Sec::S2(key) => match self.s2.encrypt(
                 CTRL,
                 &plaintext,
@@ -341,7 +362,7 @@ impl SimNode {
             ) {
                 Ok(f) => {
                     self.last_s2 = Some((plaintext, key));
-                    vec![f]
+                    self.fit(f)
                 }
                 Err(_) => {
                     // One nonce request serves everything waiting for it.
@@ -387,6 +408,9 @@ impl SimNode {
             out.extend(self.receive(frame));
             return out;
         }
+        if frame.first() == Some(&transport_service::CC) {
+            return self.receive_segment(frame);
+        }
         match (frame.first(), frame.get(1)) {
             (Some(0x9f), Some(0x01)) => vec![self.s2.nonce_report(CTRL, false).expect("rng")],
             (Some(0x9f), Some(0x02)) => {
@@ -414,7 +438,7 @@ impl SimNode {
                             if !again {
                                 self.last_s2 = Some((p, key));
                             }
-                            out.push(f);
+                            out.extend(self.fit(f));
                         }
                         Err(_) => self.pending_s2.push((p, key)),
                     }
@@ -447,6 +471,26 @@ impl SimNode {
                 }
             }
             _ => self.application(frame, Sec::Plain),
+        }
+    }
+
+    /// A Transport Service segment: the datagram is handled once it is whole.
+    fn receive_segment(&mut self, frame: &[u8]) -> Vec<Vec<u8>> {
+        let Ok(seg) = transport_service::parse(frame) else {
+            return vec![];
+        };
+        let session = match &seg {
+            transport_service::Segment::First { session, .. }
+            | transport_service::Segment::Subsequent { session, .. } => *session,
+            _ => return vec![],
+        };
+        match self.reassembler.push(CTRL, seg) {
+            Ok(transport_service::Reassembly::Done(datagram)) => {
+                let mut out = vec![transport_service::complete(session)];
+                out.extend(self.receive(&datagram));
+                out
+            }
+            _ => vec![],
         }
     }
 
@@ -994,5 +1038,52 @@ impl SimNode {
             }
             _ => vec![],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn switch() -> SimNode {
+        let mut n = SimNode::new(NodeSpec::switch("switch"));
+        n.join(2, 0xc0ff_ee01);
+        n
+    }
+
+    #[test]
+    fn long_frames_go_out_as_transport_service_segments() {
+        let mut n = switch();
+        let frame: Vec<u8> = (0..100).collect();
+        let segments = n.fit(frame.clone());
+        assert!(segments.len() > 1);
+        assert!(segments.iter().all(|s| s.len() <= MAX_FRAME));
+        let mut r = transport_service::Reassembler::default();
+        let mut done = None;
+        for s in segments {
+            if let transport_service::Reassembly::Done(d) =
+                r.push(2, transport_service::parse(&s).unwrap()).unwrap()
+            {
+                done = Some(d);
+            }
+        }
+        assert_eq!(done, Some(frame));
+        assert_eq!(n.fit(vec![0x20, 0x02]), vec![vec![0x20, 0x02]]);
+    }
+
+    #[test]
+    fn segmented_frames_are_reassembled_and_completed() {
+        let mut n = switch();
+        // A Basic Set with trailing bytes, too long for one frame.
+        let mut datagram = vec![0x20, 0x01, 0xff];
+        datagram.resize(80, 0);
+        let segments = transport_service::segment(&datagram, 3, transport_service::DEFAULT_SEGMENT);
+        assert!(segments.len() > 1);
+        let mut out = vec![];
+        for s in &segments {
+            out = n.receive(s);
+        }
+        assert_eq!(out.first(), Some(&transport_service::complete(3)));
+        assert!(n.switch_on);
     }
 }

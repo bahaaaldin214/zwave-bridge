@@ -38,6 +38,9 @@ encryption are exercised end to end.
   interviews, wake-up queues, reports, exclusion, NVM backup, Long Range,
   firmware updates, replacing a failed node, and a restart that resumes from
   the store.
+- `crates/zwave-sim/tests/serial_api.rs`: the Serial API calls zwave-js
+  makes at startup (Setup's sub-command list, soft reset, SUC return
+  routes).
 - `crates/zwave-bridge/tests/mqtt.rs`: the bridge with a real broker: an S2
   node included over MQTT, keys granted and the PIN typed, then a sensor
   report and its Home Assistant discovery.
