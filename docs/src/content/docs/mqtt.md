@@ -85,9 +85,10 @@ time), `rejected` (it received the command and failed it) or `failed`
 Put a `transaction` value in a request to have it copied into the response
 (since 0.2.0), so you can match answers to questions.
 
-An empty payload is the same as `{}`. A payload that is not JSON, or a field
-of the wrong type, is answered with `"ok": false` and an `error` naming the
-request. Requests that wait for a device (inclusion, a firmware update)
+An empty payload is the same as `{}`. A payload that is not JSON, a field
+of the wrong type, or a request the bridge does not know is answered with
+`"ok": false`, an `error` naming the request and the `error_kind`
+`invalid`. Requests that wait for a device (inclusion, a firmware update)
 answer when they finish.
 
 The requests are `include`, `exclude`, `stop`, `grant`, `validate_dsk`,
@@ -147,6 +148,20 @@ in one parameter) are merged for you:
 mosquitto_pub -t zwave/bridge/request/configure -m '{"node": 5, "settings": {"3": 20, "41[0xf00]": 2}}'
 ```
 
+### `refresh`
+
+Reads a node's state now and answers with whatever current values it
+supports (so far, a lock's bolt and the battery level), publishing them as
+usual too:
+
+```sh
+mosquitto_pub -t zwave/bridge/request/refresh -m '{"node": 7}'
+```
+
+```json
+{ "node": 7, "locked": true, "mode": 255, "battery": 87, "ok": true }
+```
+
 ### Locks: `lock`, `set_user_code`, `clear_user_code`, `user_code`
 
 For a door lock (Door Lock and User Code command classes). Each answers
@@ -170,8 +185,11 @@ without Supervision is read back instead.
 
 `set_user_code` takes a slot from 1 and a code of 4 to 10 characters as a
 string: ASCII digits, or, where the lock's User Code version 2
-capabilities list other keys, one of those. A code the lock refuses, for
-one because another slot holds it, is `rejected`. `clear_user_code` with
+capabilities list other keys, any of those. The bridge reads the keys when
+it interviews the lock, so `reinterview` a lock that was included by an
+earlier version; until then its codes are digits only. A code with another
+key is `invalid`, and one the lock refuses, for one because another slot
+holds it, is `rejected`. `clear_user_code` with
 slot 0 clears every slot. `user_code` says whether a slot is `available`
 or `occupied`, and how many slots the lock has.
 
@@ -181,20 +199,6 @@ a User Code command a lock sends appears on `nodes/<id>/command` without
 its frame. The request to `set_user_code` does hold the code, so keep the
 broker on the same machine or restrict that topic with an ACL, and never
 publish it retained.
-
-### `refresh`
-
-Reads a node's state now and answers with whatever current values it
-supports (so far, a lock's bolt and the battery level), publishing them as
-usual too:
-
-```sh
-mosquitto_pub -t zwave/bridge/request/refresh -m '{"node": 7}'
-```
-
-```json
-{ "node": 7, "locked": true, "mode": 255, "battery": 87, "ok": true }
-```
 
 What the lock does by itself arrives as values: `door_lock/locked`
 (`true` or `false`), `door_lock/mode`, `door_lock/door`, `door_lock/bolt`,

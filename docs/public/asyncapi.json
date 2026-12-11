@@ -4198,7 +4198,7 @@
               "default": null
             },
             "code": {
-              "description": "The code: 4 to 10 digits, as a string.",
+              "description": "The code, as a string of 4 to 10 characters: digits, or any of\nthe keys the lock lists in its User Code version 2 capabilities.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/UserCode"
@@ -5259,7 +5259,7 @@
         "oneOf": [
           {
             "type": "string",
-            "description": "The request's arguments are wrong: a missing node, a slot out of\nrange, a code that is not 4 to 10 digits.",
+            "description": "The request's arguments are wrong: a missing node, a slot out of\nrange, a code of the wrong length or with a key the lock does not\nhave, a setting the device file does not allow.",
             "const": "invalid"
           },
           {
@@ -5351,7 +5351,7 @@
       },
       "UserCode": {
         "type": "string",
-        "description": "A user code: 4 to 10 digits, as a string. It is a credential: it prints\nas `<redacted>`, the bridge logs the slot and never the code, and no\ntopic the bridge publishes holds one."
+        "description": "A user code: 4 to 10 characters, as a string. It is a credential: it\nprints as `<redacted>`, the bridge logs the slot and never the code, and\nno topic the bridge publishes holds one."
       }
     }
   }

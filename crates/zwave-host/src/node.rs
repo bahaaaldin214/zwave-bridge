@@ -105,7 +105,7 @@ pub struct Capabilities {
     pub user_codes: Option<u16>,
     /// User Code (version 2): the ASCII codes a code may use, from
     /// Capabilities Report. `None` when the lock does not report version 2
-    /// capabilities; a code is then digits only.
+    /// capabilities, or lists no key in them; a code is then digits only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_code_keys: Option<BTreeSet<u8>>,
     /// Door Lock (version 4): the door components the lock reports on, as

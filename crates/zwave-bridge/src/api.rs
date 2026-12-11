@@ -1003,7 +1003,8 @@ pub enum BridgeEvent {
 #[cfg_attr(feature = "unstable-asyncapi-docs", derive(JsonSchema))]
 pub enum ErrorKind {
     /// The request's arguments are wrong: a missing node, a slot out of
-    /// range, a code that is not 4 to 10 digits.
+    /// range, a code of the wrong length or with a key the lock does not
+    /// have, a setting the device file does not allow.
     #[serde(rename = "invalid")]
     Invalid,
     /// There is no such node.
@@ -1570,9 +1571,9 @@ response!(
 // ---------------------------------------------------------------------------
 // Locks
 
-/// A user code: 4 to 10 digits, as a string. It is a credential: it prints
-/// as `<redacted>`, the bridge logs the slot and never the code, and no
-/// topic the bridge publishes holds one.
+/// A user code: 4 to 10 characters, as a string. It is a credential: it
+/// prints as `<redacted>`, the bridge logs the slot and never the code, and
+/// no topic the bridge publishes holds one.
 #[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "unstable-asyncapi-docs", derive(JsonSchema))]
 #[serde(transparent)]
@@ -1627,7 +1628,8 @@ request!(
         node: Option<u16>,
         /// The slot (user id), from 1.
         slot: Option<u16>,
-        /// The code: 4 to 10 digits, as a string.
+        /// The code, as a string of 4 to 10 characters: digits, or any of
+        /// the keys the lock lists in its User Code version 2 capabilities.
         code: Option<UserCode>,
     }
 );

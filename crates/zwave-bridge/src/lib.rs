@@ -843,6 +843,9 @@ impl Bridge {
                             .await
                             .map_err(api::RequestError::from)
                             .map(|_| api::NodeData { node: n }),
+                        (Some(n), None) if c.node(n).is_none() => {
+                            Err(zwave_host::Error::UnknownNode(n).into())
+                        }
                         (Some(n), None) => Err(api::RequestError::failed(format!(
                             "no device file for node {n}"
                         ))),
@@ -887,7 +890,7 @@ impl Bridge {
                 // holds the code: say only what is expected.
                 let Ok(a) = serde_json::from_value::<api::SetUserCodeRequest>(args) else {
                     let e = api::RequestError::invalid(
-                        "set_user_code: give \"node\", \"slot\" and \"code\" (a string of digits)",
+                        "set_user_code: give \"node\", \"slot\" and \"code\" (a string)",
                     );
                     return self
                         .respond(action, &api::SetUserCodeResponse::of(Err(e), t))
