@@ -713,6 +713,23 @@ impl Controller {
             {
                 let _ = self.update_node(node, |r| r.root_mut().caps.user_codes = Some(n));
             }
+            if e.version(user_code::ID) >= 2 {
+                if let Ok(keys) = self
+                    .req(node, 0, user_code::CapabilitiesGet {}, |c| match c {
+                        Command::UserCode(user_code::Command::CapabilitiesReport(r)) => Some(
+                            r.keys
+                                .iter()
+                                .filter_map(|&k| u8::try_from(k).ok())
+                                .collect(),
+                        ),
+                        _ => None,
+                    })
+                    .await
+                {
+                    let _ =
+                        self.update_node(node, |r| r.root_mut().caps.user_code_keys = Some(keys));
+                }
+            }
         }
         let actuator_or_sensor = [
             door_lock::ID,

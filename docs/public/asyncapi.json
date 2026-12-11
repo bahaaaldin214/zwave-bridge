@@ -2871,7 +2871,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -2950,7 +2950,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3009,7 +3009,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3076,7 +3076,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3143,7 +3143,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3241,7 +3241,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3312,7 +3312,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3378,7 +3378,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3447,7 +3447,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3522,7 +3522,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3592,7 +3592,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3669,7 +3669,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3755,7 +3755,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3879,7 +3879,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -3965,7 +3965,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -4038,7 +4038,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -4145,7 +4145,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -4252,7 +4252,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -4347,7 +4347,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -4456,7 +4456,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"
@@ -4560,7 +4560,7 @@
               "description": "What went wrong, when `ok` is `false`."
             },
             "error_kind": {
-              "description": "What kind of thing went wrong, for a program to act on. The\nlock requests give it; the other requests leave it out.",
+              "description": "What kind of thing went wrong, for a program to act on.",
               "anyOf": [
                 {
                   "$ref": "#/components/schemas/ErrorKind"

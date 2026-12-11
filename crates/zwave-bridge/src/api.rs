@@ -1045,6 +1045,14 @@ impl RequestError {
             error: error.into(),
         }
     }
+
+    /// Anything else.
+    pub fn failed(error: impl Into<String>) -> Self {
+        RequestError {
+            kind: ErrorKind::Failed,
+            error: error.into(),
+        }
+    }
 }
 
 impl From<zwave_host::Error> for RequestError {
@@ -1085,8 +1093,7 @@ macro_rules! response {
             /// What went wrong, when `ok` is `false`.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub error: Option<String>,
-            /// What kind of thing went wrong, for a program to act on. The
-            /// lock requests give it; the other requests leave it out.
+            /// What kind of thing went wrong, for a program to act on.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             pub error_kind: Option<ErrorKind>,
             /// The request's `transaction`, echoed when it had one.
@@ -1095,14 +1102,6 @@ macro_rules! response {
         }
 
         impl $name {
-            /// The response to a request with `transaction`.
-            pub fn new(result: Result<$data, String>, transaction: Option<Json>) -> Self {
-                match result {
-                    Ok(data) => $name { ok: true, data: Some(data), error: None, error_kind: None, transaction },
-                    Err(error) => $name { ok: false, data: None, error: Some(error), error_kind: None, transaction },
-                }
-            }
-
             /// The response to a request with `transaction`, saying what
             /// kind of error a failure is.
             pub fn of(result: Result<$data, RequestError>, transaction: Option<Json>) -> Self {
@@ -1871,7 +1870,7 @@ mod tests {
 
     #[test]
     fn responses_flatten_their_result() {
-        let ok = IncludeResponse::new(
+        let ok = IncludeResponse::of(
             Ok(IncludeData {
                 node: 5,
                 security: vec![SecurityClass::S2Authenticated],
@@ -1883,13 +1882,13 @@ mod tests {
             serde_json::to_value(ok).unwrap(),
             json!({"ok": true, "node": 5, "security": ["s2_authenticated"], "security_error": null, "transaction": "t-1"})
         );
-        let err = StopResponse::new(Err("no".into()), None);
+        let err = StopResponse::of(Err(RequestError::failed("no")), None);
         assert_eq!(
             serde_json::to_value(err).unwrap(),
-            json!({"ok": false, "error": "no"})
+            json!({"ok": false, "error": "no", "error_kind": "failed"})
         );
         assert_eq!(
-            serde_json::to_value(StopResponse::new(Ok(Empty {}), None)).unwrap(),
+            serde_json::to_value(StopResponse::of(Ok(Empty {}), None)).unwrap(),
             json!({"ok": true})
         );
     }
