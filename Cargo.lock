@@ -1304,6 +1304,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "zwave-cc",
  "zwave-security",
  "zwave-serial",

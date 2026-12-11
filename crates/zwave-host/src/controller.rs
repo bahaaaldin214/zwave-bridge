@@ -149,6 +149,15 @@ pub struct TopologyNode {
     pub listening: bool,
 }
 
+/// What a node answered to a supervised command it did not fail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Supervised {
+    /// The command was carried out.
+    Success,
+    /// The command was accepted and is still being carried out.
+    Working,
+}
+
 /// Security of a received command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RxSecurity {
@@ -652,7 +661,9 @@ impl Controller {
 
     pub(crate) fn emit(&self, e: Event) {
         if self.inner.pending_events.load(Ordering::Relaxed) >= MAX_PENDING_EVENTS {
-            warn!("event dropped, the consumer is not reading events: {e:?}");
+            // The event itself is not printed: it may hold what a node reported.
+            warn!("event dropped, the consumer is not reading events");
+            let _ = e;
             return;
         }
         if self.inner.events.send(e).is_ok() {
@@ -1653,32 +1664,96 @@ impl Controller {
         endpoint: u8,
         cmd: &Command,
     ) -> Result<u8, Error> {
+        match self.supervise(node, endpoint, cmd, None).await? {
+            Supervised::Success => Ok(0xff),
+            Supervised::Working => Ok(0x01),
+        }
+    }
+
+    /// Sends a command with Supervision. With `wait` the node is asked for
+    /// status updates, and a node that answers Working (a lock's motor is
+    /// running) is waited on for its final status, for that long; without
+    /// it the first status is returned. A node that fails the command gives
+    /// [`Error::Failed`], one that does not support it [`Error::NoSupport`].
+    pub async fn supervise(
+        &self,
+        node: NodeId,
+        endpoint: u8,
+        cmd: &Command,
+        wait: Option<Duration>,
+    ) -> Result<Supervised, Error> {
+        self.with_node(node, |_| ())
+            .ok_or(Error::UnknownNode(node))?;
         let session = self
             .inner
             .supervision_session
             .fetch_add(1, Ordering::Relaxed)
             & 0x3f;
         let get: Command = supervision::Get {
-            status_updates: false,
+            status_updates: wait.is_some(),
             session_id: session,
             command: cmd.encode(),
         }
         .into();
-        let reply = self
-            .request_with(node, endpoint, get, cmd.cc(), self.inner.cfg.request_timeout, move |c| {
-                matches!(c, Command::Supervision(supervision::Command::Report(r)) if r.session_id == session)
-            })
-            .await?;
-        let Command::Supervision(supervision::Command::Report(r)) = reply else {
-            unreachable!()
-        };
-        match r.status {
-            0xff | 0x01 => Ok(r.status),
-            0x00 => Err(Error::Controller(format!(
-                "node {node} does not support the command"
-            ))),
-            _ => Err(Error::Controller(format!("node {node} failed the command"))),
+        let _a = self.activity(node);
+        self.wait_awake(node).await;
+        let sec = self.resolve(node, endpoint, cmd.cc(), TxSecurity::Auto);
+        let bytes = wrap_endpoint(get.encode(), endpoint);
+        let (_g, mut rx) = self.subscribe(node, move |i| {
+            matches!(i, Inbound::Command { endpoint: ep, command: Command::Supervision(supervision::Command::Report(r)), .. } if *ep == endpoint && r.session_id == session)
+        });
+        let mut last = Error::Timeout(node);
+        for attempt in 0..2 {
+            match self.send_bytes(node, bytes.clone(), sec).await {
+                Ok(()) => {}
+                Err(err @ (Error::NoAck(_) | Error::TransmitFailed(..))) if attempt == 0 => {
+                    last = err;
+                    continue;
+                }
+                Err(err) => return Err(err),
+            }
+            let mut report =
+                match tokio::time::timeout(self.inner.cfg.request_timeout, rx.recv()).await {
+                    Ok(Some(Inbound::Command {
+                        command: Command::Supervision(supervision::Command::Report(r)),
+                        ..
+                    })) => r,
+                    Ok(_) => return Err(Error::Stopped),
+                    Err(_) => {
+                        debug!(node, attempt, "no supervision report for {}", cmd.name());
+                        last = Error::Timeout(node);
+                        continue;
+                    }
+                };
+            // From here the command ran: it is never sent again.
+            loop {
+                match report.status {
+                    0xff => return Ok(Supervised::Success),
+                    0x00 => return Err(Error::NoSupport(node)),
+                    0x01 => {
+                        let Some(w) = wait.filter(|_| report.more_status_updates) else {
+                            return Ok(Supervised::Working);
+                        };
+                        // The node says how long it expects to take; allow a margin.
+                        let told = report
+                            .duration
+                            .and_then(zwave_cc::decode_duration)
+                            .unwrap_or_default();
+                        let t = w.max(told + Duration::from_secs(2));
+                        report = match tokio::time::timeout(t, rx.recv()).await {
+                            Ok(Some(Inbound::Command {
+                                command: Command::Supervision(supervision::Command::Report(r)),
+                                ..
+                            })) => r,
+                            Ok(_) => return Err(Error::Stopped),
+                            Err(_) => return Ok(Supervised::Working),
+                        };
+                    }
+                    _ => return Err(Error::Failed(node)),
+                }
+            }
         }
+        Err(last)
     }
 
     /// Sends a command and waits for the reply `expect` accepts.
@@ -1785,6 +1860,13 @@ impl Controller {
     ) -> Result<(), Error> {
         let cmd = values::set_command(id, value)
             .ok_or(Error::Controller(format!("{} is not writable", id.key())))?;
+        // A lock has its own way: its bolt takes time and it reports on its own.
+        if let Command::DoorLock(zwave_cc::door_lock::Command::OperationSet(s)) = &cmd {
+            return self
+                .set_door_lock(id.node, id.endpoint, s.mode)
+                .await
+                .map(|_| ());
+        }
         let supervised = self
             .with_node(id.node, |r| {
                 r.endpoints
